@@ -27,6 +27,24 @@ enum (+=-1)
  */
 native resemiclip_take_control(bool:take);
 
+enum
+{
+	RESEMICLIP_RULE_INHERIT = 0,
+	RESEMICLIP_RULE_IGNORE,
+	RESEMICLIP_RULE_SOLID
+}
+
+/**
+ * Called for candidate player pairs during movement. Both IDs are 1-based,
+ * with first < second. May run more than once per frame. Keep it cheap.
+ *
+ * Return RESEMICLIP_RULE_INHERIT to keep the current rules (including
+ * user masks and crouch behavior). Explicit decisions override those rules.
+ * SOLID wins over IGNORE regardless of plugin load order. No need to call
+ * resemiclip_take_control. Do not move or remove players in this callback.
+ */
+forward resemiclip_rule(first, second);
+
 /**
  * Sets semiclip mask for player
  *

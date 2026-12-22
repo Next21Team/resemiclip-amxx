@@ -11,6 +11,36 @@ bool bInitialized = false;
 bool bActivated = false;
 bool bControllingByAMXX = false;
 
+// Values must match resemiclip.inc.
+enum SemiclipRule
+{
+	RULE_INHERIT = 0,
+	RULE_IGNORE,
+	RULE_SOLID
+};
+
+static int ruleForward = -1;
+
+void OnPluginsLoaded()
+{
+	ruleForward = -1;
+	// Avoid entering AMXX on every player pair if no plugin uses rules.
+	for (int i = 0; AMX *amx = MF_GetScriptAmx(i); ++i)
+	{
+		int index;
+		if (MF_AmxFindPublic(amx, "resemiclip_rule", &index) == AMX_ERR_NONE)
+		{
+			ruleForward = MF_RegisterForward("resemiclip_rule", ET_CONTINUE, FP_CELL, FP_CELL, FP_DONE);
+			break;
+		}
+	}
+}
+
+void OnPluginsUnloading()
+{
+	ruleForward = -1;
+}
+
 struct {
 	const char *classname;
 	CBaseEntity *&ptr;
@@ -315,6 +345,27 @@ inline bool allowDontSolid(playermove_t *pm, edict_t *pHost, int host, int j)
 	<< ", m_iMaskPlayer " << pPlayer->GetMask() << ", m_iMaskObject " << pObject->GetMask() << "\n";
 	g_engfuncs.pfnClientPrintf(EDICT(IndexPlayer), print_console, format.str().c_str());
 	*/
+
+	if (ruleForward >= 0)
+	{
+		// ET_CONTINUE calls every listener and picks the largest result.
+		// Use a stable pair order even when the other player moves first.
+		const int first = host < ent ? host : ent;
+		const int second = host < ent ? ent : host;
+		const int rule = MF_ExecuteForward(ruleForward, first, second);
+		if (rule == RULE_IGNORE || rule == RULE_SOLID)
+		{
+			const bool ignore = rule == RULE_IGNORE;
+			if (ignore && bControllingByAMXX)
+			{
+				*pPlayer->GetDiff(pObject) = GET_DISTANCE(hostOrigin, entOrigin);
+				*pObject->GetDiff(pPlayer) = pPlayer->GetDiff(IndexObject);
+			}
+			*pPlayer->GetSolid(pObject) = ignore;
+			*pObject->GetSolid(pPlayer) = ignore;
+			return ignore;
+		}
+	}
 
 	if (g_Config.GetCrouch() && pPlayer->GetSolid(IndexObject))
 	{
