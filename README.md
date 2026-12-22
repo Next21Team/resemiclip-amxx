@@ -12,9 +12,11 @@ The player IDs are ordered from low to high. Use the constants in
 | `RESEMICLIP_RULE_IGNORE` | Let the players pass through each other. |
 | `RESEMICLIP_RULE_SOLID` | Let the players collide and stand on each other. |
 
-All listeners run. Solid wins over ignore, and either explicit decision
+All listeners run. Invalid return values are ignored individually.
+Solid wins over ignore, and either explicit decision
 overrides the built-in rules, crouch handling and any legacy masks for this
-pair. The forward does not change the stored masks or take ownership of them.
+pair. An explicit decision clears any previous crouch boost for both players.
+The forward does not change the stored masks or take ownership of them.
 Existing behavior applies if all listeners inherit. The forward runs only
 while the module processes movement. It does not enable a disabled module
 or extend a timed semiclip session.
@@ -52,3 +54,11 @@ support off and no time limit. Change the map between runs.
    a legacy controller sets both masks to all bits. Swap plugin order and repeat.
 4. Check that the controller still reads its original masks. With a third
    player, verify that pairs including slot 3 keep the existing behavior.
+5. Compile another copy with `TEST_INVALID=1` (returns 3). Load it before
+   and after the valid rules. Repeat steps 2 and 3 with identical results.
+6. Load only a copy built with `TEST_SWITCH=1`. Enable built-in crouch
+   support and start a crouch boost. Release the lower player's duck button,
+   set `test_semiclip_rule 1` and let the players separate. Return to
+   `test_semiclip_rule 0` and verify that the upper player can fall through
+   the standing teammate. Repeat with `2` instead of `1`. In this case the
+   players stay stacked until the override is released.

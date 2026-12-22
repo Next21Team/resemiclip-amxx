@@ -1,6 +1,7 @@
 #include "precompiled.h"
 
 #include <string>
+#include <vector>
 
 cvar_t cv_resemiclip_version = { "resemiclip_version", Plugin_info.version, FCVAR_SERVER | FCVAR_EXTDLL, 0, nullptr };
 CGamePlayer g_Players[MAX_CLIENTS];
@@ -19,26 +20,36 @@ enum SemiclipRule
 	RULE_SOLID
 };
 
-static int ruleForward = -1;
+static std::vector<int> ruleForwards;
 
 void OnPluginsLoaded()
 {
-	ruleForward = -1;
-	// Avoid entering AMXX on every player pair if no plugin uses rules.
+	// An aggregate forward would let an invalid high value hide valid rules.
 	for (int i = 0; AMX *amx = MF_GetScriptAmx(i); ++i)
 	{
-		int index;
-		if (MF_AmxFindPublic(amx, "resemiclip_rule", &index) == AMX_ERR_NONE)
-		{
-			ruleForward = MF_RegisterForward("resemiclip_rule", ET_CONTINUE, FP_CELL, FP_CELL, FP_DONE);
-			break;
-		}
+		const int id = MF_RegisterSPForwardByName(amx, "resemiclip_rule", FP_CELL, FP_CELL, FP_DONE);
+		if (id >= 0)
+			ruleForwards.push_back(id);
 	}
 }
 
 void OnPluginsUnloading()
 {
-	ruleForward = -1;
+	for (int id : ruleForwards)
+		MF_UnregisterSPForward(id);
+	ruleForwards.clear();
+}
+
+static SemiclipRule ResolveRule(int first, int second)
+{
+	SemiclipRule result = RULE_INHERIT;
+	for (int id : ruleForwards)
+	{
+		const int rule = MF_ExecuteForward(id, first, second);
+		if (rule == RULE_SOLID || (rule == RULE_IGNORE && result == RULE_INHERIT))
+			result = static_cast<SemiclipRule>(rule);
+	}
+	return result;
 }
 
 struct {
@@ -346,15 +357,19 @@ inline bool allowDontSolid(playermove_t *pm, edict_t *pHost, int host, int j)
 	g_engfuncs.pfnClientPrintf(EDICT(IndexPlayer), print_console, format.str().c_str());
 	*/
 
-	if (ruleForward >= 0)
+	if (!ruleForwards.empty())
 	{
-		// ET_CONTINUE calls every listener and picks the largest result.
 		// Use a stable pair order even when the other player moves first.
 		const int first = host < ent ? host : ent;
 		const int second = host < ent ? ent : host;
-		const int rule = MF_ExecuteForward(ruleForward, first, second);
-		if (rule == RULE_IGNORE || rule == RULE_SOLID)
+		const SemiclipRule rule = ResolveRule(first, second);
+		if (rule != RULE_INHERIT)
 		{
+			// Returning early skips the built-in crouch release below.
+			// Do not resume a stale boost when the override ends.
+			*pPlayer->GetCrouch(pObject) = false;
+			*pObject->GetCrouch(pPlayer) = false;
+
 			const bool ignore = rule == RULE_IGNORE;
 			if (ignore && bControllingByAMXX)
 			{

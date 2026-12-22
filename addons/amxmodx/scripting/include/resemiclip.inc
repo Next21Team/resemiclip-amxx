@@ -40,6 +40,7 @@ enum
  *
  * Return RESEMICLIP_RULE_INHERIT to keep the current rules (including
  * user masks and crouch behavior). Explicit decisions override those rules.
+ * Invalid results are ignored. Explicit rules clear previous crouch boosts.
  * SOLID wins over IGNORE regardless of plugin load order. No need to call
  * resemiclip_take_control. Do not move or remove players in this callback.
  */
